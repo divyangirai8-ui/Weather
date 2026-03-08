@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether — Weather</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet" />
+  <style>
+    /* ─── Reset & Variables ─── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0b0f1a;
+      --surface:   #111624;
+      --card:      #161d30;
+      --border:    rgba(255,255,255,0.07);
+      --accent:    #4f9ef8;
+      --accent2:   #f8884f;
+      --text:      #e8eaf0;
+      --muted:     #7a8299;
+      --sun:       #ffd166;
+      --rain:      #74b9ff;
+      --snow:      #dfe6f5;
+      --storm:     #a29bfe;
+      --r:         18px;
+    }
+
+    html { font-size: 16px; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 2rem 1rem 4rem;
+      overflow-x: hidden;
+    }
+
+    /* ─── Background blob ─── */
+    body::before {
+      content: '';
+      position: fixed;
+      top: -200px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 900px;
+      height: 600px;
+      background: radial-gradient(ellipse at center,
+        rgba(79,158,248,0.13) 0%,
+        rgba(162,155,254,0.07) 50%,
+        transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      animation: pulse 8s ease-in-out infinite alternate;
+    }
+
+    @keyframes pulse {
+      from { opacity: 0.7; transform: translateX(-50%) scale(1); }
+      to   { opacity: 1;   transform: translateX(-50%) scale(1.08); }
+    }
+
+    /* ─── Wrapper ─── */
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 860px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* ─── Header ─── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 0.25rem;
+      animation: fadeDown 0.6s ease both;
+    }
+
+    .logo {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 2rem;
+      letter-spacing: 0.12em;
+      color: var(--text);
+    }
+    .logo span { color: var(--accent); }
+
+    .search-bar {
+      display: flex;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 0.45rem 1rem;
+      gap: 0.5rem;
+      transition: border-color 0.2s;
+    }
+    .search-bar:focus-within { border-color: var(--accent); }
+
+    .search-bar input {
+      background: none;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.9rem;
+      width: 180px;
+    }
+    .search-bar input::placeholder { color: var(--muted); }
+
+    .search-icon {
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+    }
+
+    /* ─── Hero Card ─── */
+    .hero {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 2.5rem;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 1.5rem;
+      align-items: center;
+      position: relative;
+      overflow: hidden;
+      animation: fadeUp 0.7s ease both 0.1s;
+    }
+
+    /* diagonal accent stripe */
+    .hero::after {
+      content: '';
+      position: absolute;
+      top: -60px; right: -60px;
+      width: 260px; height: 260px;
+      background: radial-gradient(circle at center,
+        rgba(79,158,248,0.18),
+        transparent 65%);
+      pointer-events: none;
+    }
+
+    .hero-meta { display: flex; flex-direction: column; gap: 0.4rem; }
+
+    .location {
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .location svg { color: var(--accent); }
+
+    .temp-wrap { display: flex; align-items: flex-start; gap: 0.1rem; }
+
+    .temp {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(5rem, 14vw, 8.5rem);
+      line-height: 1;
+      color: var(--text);
+    }
+
+    .temp-unit {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 2.5rem;
+      color: var(--muted);
+      margin-top: 0.8rem;
+    }
+
+    .condition {
+      font-size: 1.1rem;
+      font-weight: 300;
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    .hero-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 1rem;
+    }
+
+    /* ─── Weather Icon (CSS-only sun) ─── */
+    .weather-icon { position: relative; width: 90px; height: 90px; }
+
+    /* Sun */
+    .icon-sun .sun-core {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 42px; height: 42px;
+      background: var(--sun);
+      border-radius: 50%;
+      box-shadow: 0 0 20px var(--sun), 0 0 50px rgba(255,209,102,0.3);
+    }
+    .icon-sun .ray {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 4px; height: 16px;
+      background: var(--sun);
+      border-radius: 2px;
+      transform-origin: 2px 50px;
+      opacity: 0.8;
+    }
+    .icon-sun { animation: spin 20s linear infinite; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Cloud */
+    .icon-cloud .cloud-body {
+      position: absolute;
+      bottom: 20px; left: 10px;
+      width: 60px; height: 28px;
+      background: #c9d4e8;
+      border-radius: 14px;
+    }
+    .icon-cloud .cloud-body::before {
+      content: '';
+      position: absolute;
+      top: -16px; left: 8px;
+      width: 28px; height: 28px;
+      background: #c9d4e8;
+      border-radius: 50%;
+    }
+    .icon-cloud .cloud-body::after {
+      content: '';
+      position: absolute;
+      top: -10px; left: 26px;
+      width: 22px; height: 22px;
+      background: #c9d4e8;
+      border-radius: 50%;
+    }
+
+    /* Rain drops */
+    .drop {
+      position: absolute;
+      bottom: 2px;
+      width: 3px;
+      height: 10px;
+      background: var(--rain);
+      border-radius: 2px;
+      animation: fall 1.1s ease-in infinite;
+      opacity: 0;
+    }
+    .drop:nth-child(2) { left: 18px; animation-delay: 0.2s; }
+    .drop:nth-child(3) { left: 32px; animation-delay: 0.5s; }
+    .drop:nth-child(4) { left: 46px; animation-delay: 0.1s; }
+    .drop:nth-child(5) { left: 62px; animation-delay: 0.7s; }
+
+    @keyframes fall {
+      0%   { opacity: 0; transform: translateY(0); }
+      30%  { opacity: 1; }
+      100% { opacity: 0; transform: translateY(14px); }
+    }
+
+    /* ─── Date/Time row ─── */
+    .datetime {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: right;
+    }
+    .datetime .day {
+      font-size: 1rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    /* ─── Stats Row ─── */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      animation: fadeUp 0.7s ease both 0.2s;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 1.25rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .stat-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(79,158,248,0.3);
+    }
+
+    .stat-label {
+      font-size: 0.72rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .stat-label svg { color: var(--accent); }
+
+    .stat-value {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 2rem;
+      line-height: 1;
+      color: var(--text);
+    }
+    .stat-sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    /* ─── Bar (humidity / UV) ─── */
+    .bar-track {
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      margin-top: 0.25rem;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+    }
+
+    /* ─── Hourly Forecast ─── */
+    .section-title {
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 0 0.25rem;
+    }
+
+    .hourly {
+      display: flex;
+      gap: 0.75rem;
+      overflow-x: auto;
+      padding-bottom: 0.5rem;
+      scrollbar-width: none;
+      animation: fadeUp 0.7s ease both 0.3s;
+    }
+    .hourly::-webkit-scrollbar { display: none; }
+
+    .hour-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.6rem;
+      flex-shrink: 0;
+      transition: background 0.2s, transform 0.2s;
+      cursor: default;
+    }
+    .hour-card.active {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .hour-card.active .hour-time,
+    .hour-card.active .hour-temp { color: #fff; }
+    .hour-card:not(.active):hover {
+      transform: translateY(-3px);
+      background: var(--card);
+    }
+
+    .hour-time { font-size: 0.75rem; color: var(--muted); font-weight: 500; }
+    .hour-temp { font-family: 'Bebas Neue', sans-serif; font-size: 1.4rem; color: var(--text); }
+
+    /* Mini icon for hour */
+    .mini-icon { width: 28px; height: 28px; position: relative; }
+
+    .mini-sun { animation: spin 20s linear infinite; }
+    .mini-sun .ms-core {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 14px; height: 14px;
+      background: var(--sun);
+      border-radius: 50%;
+    }
+    .mini-sun .ms-ray {
+      position: absolute; top: 50%; left: 50%;
+      width: 2px; height: 6px;
+      background: var(--sun);
+      border-radius: 1px;
+      transform-origin: 1px 17px;
+    }
+
+    .mini-cloud .mc-body {
+      position: absolute;
+      bottom: 4px; left: 2px;
+      width: 22px; height: 10px;
+      background: #c9d4e8;
+      border-radius: 5px;
+    }
+    .mini-cloud .mc-body::before {
+      content: '';
+      position: absolute;
+      top: -6px; left: 3px;
+      width: 10px; height: 10px;
+      background: #c9d4e8;
+      border-radius: 50%;
+    }
+    .mini-cloud .mc-body::after {
+      content: '';
+      position: absolute;
+      top: -4px; left: 10px;
+      width: 8px; height: 8px;
+      background: #c9d4e8;
+      border-radius: 50%;
+    }
+
+    /* ─── 7-Day Forecast ─── */
+    .weekly {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      overflow: hidden;
+      animation: fadeUp 0.7s ease both 0.4s;
+    }
+
+    .week-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto auto;
+      align-items: center;
+      gap: 1.5rem;
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.15s;
+      cursor: default;
+    }
+    .week-row:last-child { border-bottom: none; }
+    .week-row:hover { background: rgba(255,255,255,0.02); }
+
+    .week-day { font-weight: 500; font-size: 0.9rem; }
+    .week-day.today { color: var(--accent); }
+
+    .week-desc { font-size: 0.8rem; color: var(--muted); font-style: italic; }
+
+    .week-bar-wrap {
+      width: 100px;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .week-low  { font-size: 0.8rem; color: var(--muted); min-width: 28px; text-align: right; }
+    .week-high { font-size: 0.8rem; color: var(--text);  min-width: 28px; }
+
+    .week-bar {
+      flex: 1;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .week-bar-inner {
+      height: 100%;
+      border-radius: 2px;
+      background: linear-gradient(90deg, var(--rain), var(--accent2));
+    }
+
+    .week-precip {
+      font-size: 0.75rem;
+      color: var(--rain);
+      display: flex;
+      align-items: center;
+      gap: 0.2rem;
+      min-width: 36px;
+    }
+
+    /* ─── Animations ─── */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ─── Responsive ─── */
+    @media (max-width: 640px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .hero { grid-template-columns: 1fr; }
+      .hero-right { align-items: flex-start; flex-direction: row-reverse; align-items: center; }
+      .search-bar input { width: 130px; }
+      .week-bar-wrap { display: none; }
+      .week-row { grid-template-columns: 1fr auto auto; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">Ae<span>th</span>er</div>
+    <div class="search-bar">
+      <div class="search-icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+      </div>
+      <input type="text" placeholder="Search location…" />
+    </div>
+  </header>
+
+  <!-- Hero Card -->
+  <div class="hero">
+    <div class="hero-meta">
+      <div class="location">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+        </svg>
+        San Francisco, CA
+      </div>
+
+      <div class="temp-wrap">
+        <div class="temp">72</div>
+        <div class="temp-unit">°F</div>
+      </div>
+
+      <div class="condition">Partly Sunny · Feels like 69°</div>
+    </div>
+
+    <div class="hero-right">
+      <!-- CSS-only animated sun -->
+      <div class="weather-icon icon-sun">
+        <div class="sun-core"></div>
+        <!-- 8 rays -->
+        <div class="ray" style="transform:rotate(0deg)   translateX(-2px) translateY(-50px)"></div>
+        <div class="ray" style="transform:rotate(45deg)  translateX(-2px) translateY(-50px)"></div>
+        <div class="ray" style="transform:rotate(90deg)  translateX(-2px) translateY(-50px)"></div>
+        <div class="ray" style="transform:rotate(135deg) translateX(-2px) translateY(-50px)"></div>
+        <div class="ray" style="transform:rotate(180deg) translateX(-2px) translateY(-50px)"></div>
+        <div class="ray" style="transform:rotate(225deg) translateX(-2px) translateY(-50px)"></div>
+        <div class="ray" style="transform:rotate(270deg) translateX(-2px) translateY(-50px)"></div>
+        <div class="ray" style="transform:rotate(315deg) translateX(-2px) translateY(-50px)"></div>
+      </div>
+
+      <div class="datetime">
+        <div class="day">Sunday</div>
+        March 8, 2026 · 2:14 PM
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-label">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v20M2 12h20"/></svg>
+        Humidity
+      </div>
+      <div class="stat-value">64<span style="font-size:1rem;color:var(--muted)">%</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:64%"></div></div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-label">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
+        Wind
+      </div>
+      <div class="stat-value">12<span style="font-size:1rem;color:var(--muted)">mph</span></div>
+      <div class="stat-sub">↗ NW · Gusts 18 mph</div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-label">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        UV Index
+      </div>
+      <div class="stat-value">5<span style="font-size:1rem;color:var(--muted)">/11</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:45%"></div></div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-label">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+        Sunrise
+      </div>
+      <div class="stat-value" style="font-size:1.5rem">6:47</div>
+      <div class="stat-sub">Sunset at 6:23 PM</div>
+    </div>
+  </div>
+
+  <!-- Hourly -->
+  <div class="section-title">Hourly Forecast</div>
+
+  <div class="hourly">
+    <!-- Active (now) -->
+    <div class="hour-card active">
+      <div class="hour-time">Now</div>
+      <div class="mini-icon">
+        <div class="mini-sun">
+          <div class="ms-core"></div>
+          <div class="ms-ray" style="transform:rotate(0deg)   translateX(-1px) translateY(-17px)"></div>
+          <div class="ms-ray" style="transform:rotate(60deg)  translateX(-1px) translateY(-17px)"></div>
+          <div class="ms-ray" style="transform:rotate(120deg) translateX(-1px) translateY(-17px)"></div>
+          <div class="ms-ray" style="transform:rotate(180deg) translateX(-1px) translateY(-17px)"></div>
+          <div class="ms-ray" style="transform:rotate(240deg) translateX(-1px) translateY(-17px)"></div>
+          <div class="ms-ray" style="transform:rotate(300deg) translateX(-1px) translateY(-17px)"></div>
+        </div>
+      </div>
+      <div class="hour-temp">72°</div>
+    </div>
+
+    <div class="hour-card">
+      <div class="hour-time">3 PM</div>
+      <div class="mini-icon">
+        <div class="mini-sun">
+          <div class="ms-core"></div>
+          <div class="ms-ray" style="transform:rotate(0deg)   translateX(-1px) translateY(-17px)"></div>
+          <div class="ms-ray" style="transform:rotate(60deg)  translateX(-1px) translateY(-17px)"></div>
+          <div class="ms-ray" style="transform:rotate(120deg) translateX(-1px) translateY(-17px)"></div>
+          <div class="ms-ray" style="transform:rotate(180deg) translateX(-1px) translateY(-17px)"></div>
+          <div class="ms-ray" style="transform:rotate(240deg) translateX(-1px) translateY(-17px)"></div>
+          <div class="ms-ray" style="transform:rotate(300deg) translateX(-1px) translateY(-17px)"></div>
+        </div>
+      </div>
+      <div class="hour-temp">74°</div>
+    </div>
+
+    <div class="hour-card">
+      <div class="hour-time">4 PM</div>
+      <div class="mini-icon">
+        <div class="mini-cloud"><div class="mc-body"></div></div>
+      </div>
+      <div class="hour-temp">71°</div>
+    </div>
+
+    <div class="hour-card">
+      <div class="hour-time">5 PM</div>
+      <div class="mini-icon">
+        <div class="mini-cloud"><div class="mc-body"></div></div>
+      </div>
+      <div class="hour-temp">68°</div>
+    </div>
+
+    <div class="hour-card">
+      <div class="hour-time">6 PM</div>
+      <div class="mini-icon">
+        <!-- rain icon -->
+        <div style="position:relative;width:28px;height:28px;">
+          <div style="position:absolute;bottom:8px;left:2px;width:22px;height:8px;background:#8fa8c8;border-radius:4px;"></div>
+          <div style="position:absolute;bottom:8px;left:2px;width:22px;height:8px;background:#8fa8c8;border-radius:4px;"></div>
+          <div class="drop" style="left:6px;"></div>
+          <div class="drop" style="left:14px;animation-delay:0.4s;"></div>
+          <div class="drop" style="left:22px;animation-delay:0.2s;"></div>
+        </div>
+      </div>
+      <div class="hour-temp">65°</div>
+    </div>
+
+    <div class="hour-card">
+      <div class="hour-time">7 PM</div>
+      <div class="mini-icon">
+        <div style="position:relative;width:28px;height:28px;">
+          <div style="position:absolute;bottom:8px;left:2px;width:22px;height:8px;background:#8fa8c8;border-radius:4px;"></div>
+          <div class="drop" style="left:6px;animation-delay:0.6s;"></div>
+          <div class="drop" style="left:14px;animation-delay:0.1s;"></div>
+          <div class="drop" style="left:22px;animation-delay:0.35s;"></div>
+        </div>
+      </div>
+      <div class="hour-temp">63°</div>
+    </div>
+
+    <div class="hour-card">
+      <div class="hour-time">8 PM</div>
+      <div class="mini-icon">
+        <!-- Moon -->
+        <div style="position:absolute;top:4px;left:6px;width:18px;height:18px;background:transparent;border-radius:50%;box-shadow:inset -5px -2px 0 2px #c0cce0;"></div>
+      </div>
+      <div class="hour-temp">60°</div>
+    </div>
+
+    <div class="hour-card">
+      <div class="hour-time">9 PM</div>
+      <div class="mini-icon">
+        <div style="position:absolute;top:4px;left:6px;width:18px;height:18px;background:transparent;border-radius:50%;box-shadow:inset -5px -2px 0 2px #c0cce0;"></div>
+      </div>
+      <div class="hour-temp">58°</div>
+    </div>
+
+    <div class="hour-card">
+      <div class="hour-time">10 PM</div>
+      <div class="mini-icon">
+        <div style="position:absolute;top:4px;left:6px;width:18px;height:18px;background:transparent;border-radius:50%;box-shadow:inset -5px -2px 0 2px #c0cce0;"></div>
+      </div>
+      <div class="hour-temp">57°</div>
+    </div>
+  </div>
+
+  <!-- 7-Day -->
+  <div class="section-title">7-Day Forecast</div>
+
+  <div class="weekly">
+    <div class="week-row">
+      <div>
+        <div class="week-day today">Today</div>
+        <div class="week-desc">Partly sunny</div>
+      </div>
+      <div class="week-precip">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 9 2 13a10 10 0 0020 0C22 9 17.52 2 12 2z"/></svg>
+        10%
+      </div>
+      <div class="week-bar-wrap">
+        <span class="week-low">55°</span>
+        <div class="week-bar"><div class="week-bar-inner" style="width:75%"></div></div>
+        <span class="week-high">74°</span>
+      </div>
+    </div>
+
+    <div class="week-row">
+      <div>
+        <div class="week-day">Monday</div>
+        <div class="week-desc">Mostly cloudy</div>
+      </div>
+      <div class="week-precip" style="color:var(--muted)">—</div>
+      <div class="week-bar-wrap">
+        <span class="week-low">53°</span>
+        <div class="week-bar"><div class="week-bar-inner" style="width:60%"></div></div>
+        <span class="week-high">68°</span>
+      </div>
+    </div>
+
+    <div class="week-row">
+      <div>
+        <div class="week-day">Tuesday</div>
+        <div class="week-desc">Rain showers</div>
+      </div>
+      <div class="week-precip">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 9 2 13a10 10 0 0020 0C22 9 17.52 2 12 2z"/></svg>
+        80%
+      </div>
+      <div class="week-bar-wrap">
+        <span class="week-low">50°</span>
+        <div class="week-bar"><div class="week-bar-inner" style="width:45%"></div></div>
+        <span class="week-high">62°</span>
+      </div>
+    </div>
+
+    <div class="week-row">
+      <div>
+        <div class="week-day">Wednesday</div>
+        <div class="week-desc">Thunderstorms</div>
+      </div>
+      <div class="week-precip" style="color:var(--storm)">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 9 2 13a10 10 0 0020 0C22 9 17.52 2 12 2z"/></svg>
+        95%
+      </div>
+      <div class="week-bar-wrap">
+        <span class="week-low">48°</span>
+        <div class="week-bar"><div class="week-bar-inner" style="width:38%;background:linear-gradient(90deg,var(--storm),var(--rain))"></div></div>
+        <span class="week-high">59°</span>
+      </div>
+    </div>
+
+    <div class="week-row">
+      <div>
+        <div class="week-day">Thursday</div>
+        <div class="week-desc">Clearing up</div>
+      </div>
+      <div class="week-precip">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 9 2 13a10 10 0 0020 0C22 9 17.52 2 12 2z"/></svg>
+        30%
+      </div>
+      <div class="week-bar-wrap">
+        <span class="week-low">51°</span>
+        <div class="week-bar"><div class="week-bar-inner" style="width:55%"></div></div>
+        <span class="week-high">66°</span>
+      </div>
+    </div>
+
+    <div class="week-row">
+      <div>
+        <div class="week-day">Friday</div>
+        <div class="week-desc">Mostly sunny</div>
+      </div>
+      <div class="week-precip" style="color:var(--muted)">—</div>
+      <div class="week-bar-wrap">
+        <span class="week-low">54°</span>
+        <div class="week-bar"><div class="week-bar-inner" style="width:70%"></div></div>
+        <span class="week-high">71°</span>
+      </div>
+    </div>
+
+    <div class="week-row">
+      <div>
+        <div class="week-day">Saturday</div>
+        <div class="week-desc">Sunny &amp; warm</div>
+      </div>
+      <div class="week-precip" style="color:var(--muted)">—</div>
+      <div class="week-bar-wrap">
+        <span class="week-low">57°</span>
+        <div class="week-bar"><div class="week-bar-inner" style="width:85%;background:linear-gradient(90deg,var(--accent),var(--sun))"></div></div>
+        <span class="week-high">76°</span>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /.app -->
+</body>
+</html>
